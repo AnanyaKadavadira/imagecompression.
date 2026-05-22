@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SVD Image Compression System</title>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+  
+  <!-- CSS Stylesheet -->
+  <link rel="stylesheet" href="style.css">
+  
+  <!-- FontAwesome & Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <!-- Chart.js for data visualization -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  
+  <!-- MathJax for rendering LaTeX equations -->
+  <script>
+    window.MathJax = { tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']] } };
+  </script>
+  <script type="text/javascript" id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+  
+  <!-- ml-matrix for client-side linear algebra (SVD) -->
+  <script src="https://cdn.jsdelivr.net/npm/ml-matrix@6.12.2/matrix.umd.min.js"></script>
+</head>
+<body class="minimal-theme">
+  <!-- Dynamic blurred background blobs -->
+  <div class="blob-container">
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+    <div class="blob blob-3"></div>
+  </div>
+
+  <!-- Minimal Header -->
+  <header class="minimal-header">
+    <div class="logo">
+      <i data-lucide="minimize"></i>
+      <span>SVD Compression</span>
+    </div>
+    <div class="header-links">
+      <button id="btn-learn" class="text-btn">How it Works</button>
+    </div>
+  </header>
+
+  <main class="minimal-main">
+    <div class="hero-container">
+      
+      <!-- Left Panel: Controls & Metrics -->
+      <aside class="controls-panel">
+        
+        <div class="intro-text">
+          <h1>Image Compression</h1>
+          <p>Remove redundant data using Singular Value Decomposition while preserving visual quality.</p>
+        </div>
+
+        <div class="control-group">
+          <label>1. Select Source Image</label>
+          <div class="image-selector">
+             <button class="thumb-btn active" id="src-default" data-source="logo" style="background-image: url('logo.png'); background-size: cover; background-position: center;"></button>
+             <button class="thumb-btn" id="src-sunset" data-source="sunset" style="background: linear-gradient(to bottom right, #4c1d95, #f59e0b)"></button>
+             <button class="thumb-btn" id="src-mandala" data-source="mandala" style="background: radial-gradient(circle, #333, #000)"></button>
+             <button class="thumb-btn" id="src-text" data-source="text" style="background: #0f172a; color: white; font-size:10px; display:flex; align-items:center; justify-content:center; font-weight:bold;">SVD</button>
+             <label class="thumb-btn upload-thumb" for="file-upload">
+               <i data-lucide="upload"></i>
+               <input type="file" id="file-upload" accept="image/*" style="display: none;">
+             </label>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label>2. Algorithm</label>
+          <select id="algo-select" class="minimal-select" style="width:100%; box-sizing:border-box;">
+            <option value="global" selected>Global SVD (Demo)</option>
+            <option value="block">Block SVD (JPEG-Style HD)</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label>3. Resolution / Quality</label>
+          <select id="res-select" class="minimal-select" style="width:100%; box-sizing:border-box;">
+            <option value="64">64 × 64</option>
+            <option value="128">128 × 128</option>
+            <option value="256" selected>256 × 256</option>
+            <option value="512">512 × 512 (High Quality)</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label>4. Color Mode</label>
+          <select id="mode-select" class="minimal-select" style="width:100%; box-sizing:border-box;">
+            <option value="grayscale" selected>Grayscale Matrix</option>
+            <option value="rgb">RGB Color Matrices</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label>5. Image Format</label>
+          <select id="format-select" class="minimal-select" style="width:100%; box-sizing:border-box;">
+            <option value="image/jpeg">JPEG / JPG</option>
+            <option value="image/png" selected>PNG</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <button id="btn-download" class="outline-btn" style="width:100%; padding: 12px 18px; margin: 0; box-shadow: 3px 3px 0 var(--text-primary); display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; font-weight: 700;">
+            <i data-lucide="download"></i> Download
+          </button>
+        </div>
+
+        <div class="control-group slider-group">
+          <label>6. Compression Level</label>
+          <div class="slider-readout">
+            <span class="k-big-value" id="k-value-display">1</span>
+            <span class="k-total">/ <span id="max-k-display">128</span> Components</span>
+          </div>
+          <input type="range" id="k-slider" min="1" max="128" value="1" class="minimal-slider">
+          <div class="slider-labels">
+            <span>High Compression</span>
+            <span>High Quality</span>
+          </div>
+        </div>
+
+        <div class="control-group metrics-group">
+          <div class="minimal-metric">
+            <span class="metric-val text-teal" id="metric-savings">0%</span>
+            <span class="metric-lbl">Redundant Data Removed</span>
+          </div>
+          <div class="minimal-metric">
+            <span class="metric-val text-indigo" id="metric-ratio">0x</span>
+            <span class="metric-lbl">Transmission Speedup</span>
+          </div>
+          <div class="minimal-metric">
+            <span class="metric-val text-purple" id="metric-psnr">0 dB</span>
+            <span class="metric-lbl">Visual Quality Preserved</span>
+          </div>
+        </div>
+        
+        <div class="advanced-toggles">
+           <button id="btn-toggle-advanced" class="outline-btn"><i data-lucide="bar-chart-2"></i> Show Mathematical Analysis</button>
+        </div>
+      </aside>
+
+      <!-- Right Panel: Visualizer -->
+      <section class="visualizer-panel">
+         <!-- Floating subtle settings -->
+
+          <div class="comparison-slider-container">
+            <div class="comparison-slider" style="--slider-pos: 50%;">
+               <!-- Bottom Layer: Original Image -->
+               <canvas id="canvas-original"></canvas>
+               
+               <!-- Top Layer: Reconstructed SVD Image (Clipped) -->
+               <canvas id="canvas-reconstructed"></canvas>
+               
+               <!-- Badges -->
+               <span class="slider-label slider-label-original">Original Image</span>
+               <span class="slider-label slider-label-reconstructed">Compressed (k=<span class="k-label">15</span>)</span>
+               
+               <!-- Drag Handle Divider -->
+               <div class="slider-divider">
+                  <div class="slider-divider-button">
+                     <i data-lucide="chevrons-left-right"></i>
+                  </div>
+               </div>
+               
+               <!-- Overlay Range Input for drag tracking -->
+               <input type="range" min="0" max="100" value="50" class="slider-range-input" id="slider-range">
+            </div>
+          </div>
+          
+          <div class="size-metrics-bar" style="display: flex; justify-content: center; gap: 40px; margin-top: 15px; font-weight: 600; background: rgba(255,255,255,0.4); backdrop-filter: blur(10px); padding: 10px 20px; border-radius: 8px; border: 2px solid var(--text-primary); box-shadow: 4px 4px 0 var(--text-primary);">
+            <div style="color: var(--text-primary);"><i data-lucide="image" style="width:16px;height:16px;margin-bottom:-3px;"></i> Original Size: <span id="label-orig-size">-- KB</span></div>
+            <div style="color: var(--text-primary);"><i data-lucide="minimize" style="width:16px;height:16px;margin-bottom:-3px;"></i> Compressed Size: <span id="label-comp-size">-- KB</span></div>
+          </div>
+         <!-- Hidden split view elements to avoid JS errors -->
+         <div style="display:none;">
+           <canvas id="canvas-split-original"></canvas>
+           <canvas id="canvas-split-reconstructed"></canvas>
+           <button id="view-side-by-side"></button>
+           <button id="view-split"></button>
+           <div id="split-view"></div>
+           <div id="split-wrapper"></div>
+           <div id="split-resizable-container"></div>
+           <div id="split-handle-bar"></div>
+           <button id="btn-play-pause"></button>
+           <button id="btn-reset"></button>
+           <span id="reconstruct-time"></span>
+           <span id="metric-mse"></span>
+           <span id="metric-psnr-quality"></span>
+         </div>
+         
+         <div class="loading-overlay" id="loading-spinner">
+           <div class="spinner"></div>
+         </div>
+      </section>
+
+    </div>
+
+    <!-- Advanced Analysis Section (Hidden by default) -->
+    <div class="advanced-section hidden" id="advanced-section">
+      <div class="advanced-grid">
+        
+        <!-- Chart -->
+        <div class="minimal-card chart-card">
+          <div class="card-header">
+            <h3>Significant Feature Identification</h3>
+            <div class="chart-toggles">
+              <button class="toggle-btn active" id="show-scree-chart">Singular Values</button>
+              <button class="toggle-btn" id="show-energy-chart">Information Preserved</button>
+            </div>
+          </div>
+          <div class="chart-wrapper">
+            <canvas id="spectrum-chart"></canvas>
+          </div>
+        </div>
+
+        <!-- Inspector -->
+        <div class="minimal-card basis-card">
+          <div class="card-header">
+            <h3>Singular Value Analysis</h3>
+            <p>Inspect isolated mathematical components</p>
+          </div>
+          <div class="basis-layout">
+            <div class="basis-viewer">
+              <canvas id="canvas-basis"></canvas>
+            </div>
+            <div class="basis-details">
+              <div class="detail-row">
+                <span>Component Index:</span>
+                <div class="basis-nav">
+                  <button id="btn-basis-prev"><i data-lucide="chevron-left"></i></button>
+                  <input type="number" id="basis-idx-input" min="1" max="128" value="1">
+                  <button id="btn-basis-next"><i data-lucide="chevron-right"></i></button>
+                </div>
+              </div>
+              <div class="detail-row">
+                <span>Singular Value ($\sigma_i$):</span>
+                <span class="val font-mono" id="basis-val">0.0</span>
+              </div>
+              <div class="detail-row">
+                <span>Information Preserved:</span>
+                <span class="val font-mono" id="basis-energy">0.0%</span>
+              </div>
+              <div class="detail-row">
+                <span>Data Type:</span>
+                <span class="val" id="basis-nature">Low-frequency shapes</span>
+              </div>
+              <span id="basis-label" style="display:none;"></span>
+              <span id="basis-total" style="display:none;">128</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Theory Modal -->
+    <section class="math-modal-overlay" id="math-modal">
+      <div class="math-modal-content">
+        <div class="math-modal-header">
+          <h2><i data-lucide="book-open"></i> SVD Image Compression</h2>
+          <button class="btn-close" id="btn-close-math"><i data-lucide="x"></i></button>
+        </div>
+        <div class="math-modal-body">
+          <div class="equation" style="font-size: 14px; text-align: left; padding: 20px; border-left: 4px solid var(--color-indigo);">
+            <strong>Project Focus:</strong> This project focuses on image compression using Singular Value Decomposition (SVD), an efficient mathematical technique used to reduce image file size while preserving important visual information. The system converts the image into matrix form and applies the SVD algorithm to identify and retain only the significant singular values, removing unnecessary and redundant data. The compressed image is then reconstructed with minimal quality loss, resulting in reduced storage usage and faster image transmission.
+          </div>
+
+          <h3>1. Converting Images to Matrix Form</h3>
+          <p>We convert the image into a matrix $A$ of numbers. Singular Value Decomposition factors this matrix into three distinct components:</p>
+          
+          <div class="equation">$$A = U \Sigma V^T$$</div>
+
+          <p>Where:</p>
+          <ul>
+            <li><strong>$U$</strong> ($M \times M$): An orthogonal matrix whose columns represent vertical structures in the image.</li>
+            <li><strong>$\Sigma$</strong> ($M \times N$): A diagonal matrix containing the <strong>significant singular values</strong>. These values identify exactly how much important visual information each component holds.</li>
+            <li><strong>$V$</strong> ($N \times N$): An orthogonal matrix whose rows ($V^T$) represent horizontal structures.</li>
+          </ul>
+
+          <h3>2. Removing Unnecessary and Redundant Data</h3>
+          <p>To reduce file size, we retain only the top $k$ significant singular values and their vectors.</p>
+          
+          <div class="equation">$$A_{reconstructed} \approx \sum_{i=1}^{k} \sigma_i u_i v_i^T$$</div>
+
+          <p>Each term $u_i v_i^T$ represents an essential structural component. By adding these components together up to $k$, we reconstruct a simplified image.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+  
+  <script src="app.js"></script>
+</body>
+</html>
